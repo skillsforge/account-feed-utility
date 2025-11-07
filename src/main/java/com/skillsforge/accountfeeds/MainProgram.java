@@ -1,56 +1,32 @@
 package com.skillsforge.accountfeeds;
 
-import com.skillsforge.accountfeeds.config.FileKey;
-import com.skillsforge.accountfeeds.config.OrganisationParameters;
-import com.skillsforge.accountfeeds.config.ProgramMode;
-import com.skillsforge.accountfeeds.config.ProgramState;
-import com.skillsforge.accountfeeds.config.PropKey;
+import com.skillsforge.accountfeeds.config.*;
 import com.skillsforge.accountfeeds.exceptions.ParamException;
 import com.skillsforge.accountfeeds.exceptions.UploadException;
 import com.skillsforge.accountfeeds.input.Indexes;
 import com.skillsforge.accountfeeds.input.ParsedFeedFiles;
-import com.skillsforge.accountfeeds.inputmodels.InputGroup;
-import com.skillsforge.accountfeeds.inputmodels.InputGroupRole;
-import com.skillsforge.accountfeeds.inputmodels.InputUser;
-import com.skillsforge.accountfeeds.inputmodels.InputUserGroup;
-import com.skillsforge.accountfeeds.inputmodels.InputUserRelationship;
-import com.skillsforge.accountfeeds.outputmodels.OutputGroup;
-import com.skillsforge.accountfeeds.outputmodels.OutputGroupRole;
-import com.skillsforge.accountfeeds.outputmodels.OutputUser;
-import com.skillsforge.accountfeeds.outputmodels.OutputUserGroup;
-import com.skillsforge.accountfeeds.outputmodels.OutputUserRelationship;
-
-import org.apache.http.StatusLine;
-import org.apache.http.client.config.RequestConfig;
-import org.apache.http.client.methods.CloseableHttpResponse;
-import org.apache.http.client.methods.HttpPost;
-import org.apache.http.entity.ContentType;
-import org.apache.http.entity.mime.MultipartEntityBuilder;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClientBuilder;
+import com.skillsforge.accountfeeds.inputmodels.*;
+import com.skillsforge.accountfeeds.outputmodels.*;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.entity.mime.MultipartEntityBuilder;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.core5.http.ContentType;
 import org.jetbrains.annotations.Contract;
-
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.io.PrintStream;
-import java.io.UnsupportedEncodingException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.io.*;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
-import static com.skillsforge.accountfeeds.config.LogLevel.ERROR;
-import static com.skillsforge.accountfeeds.config.LogLevel.INFO;
-import static com.skillsforge.accountfeeds.config.LogLevel.WARN;
+import static com.skillsforge.accountfeeds.config.LogLevel.*;
 
 /**
  * @author aw1459
@@ -537,15 +513,13 @@ public class MainProgram {
                           + "===========================\n\n");
 
     final RequestConfig config = RequestConfig.custom()
-        .setConnectTimeout(10 * 1000)
-        .setConnectionRequestTimeout(1000)
-        .setSocketTimeout(10 * 1000)
+        .setConnectionRequestTimeout(10, TimeUnit.SECONDS)
         .setCircularRedirectsAllowed(false)
         .setContentCompressionEnabled(false)
         .setRedirectsEnabled(true)
         .build();
 
-    final StatusLine statusLine;
+    final int statusCode;
     try (
         CloseableHttpClient client = HttpClientBuilder.create()
             .setDefaultRequestConfig(config)
@@ -553,10 +527,10 @@ public class MainProgram {
             .build();
         CloseableHttpResponse response = client.execute(post)
     ) {
-      statusLine = response.getStatusLine();
-      if ((statusLine == null) || (statusLine.getStatusCode() != 200)) {
-        throw new UploadException("Server returned status code " + statusLine.getStatusCode() + ": "
-                                  + statusLine.getReasonPhrase());
+      statusCode = response.getCode();
+      if (statusCode != 200) {
+        throw new UploadException("Server returned status code " + statusCode + ": "
+                                  + response.getReasonPhrase());
       }
     } catch (IOException e) {
       state.log("MP.u.2", ERROR, "Could not communicate with server: %s\n  %s", url,
@@ -570,7 +544,7 @@ public class MainProgram {
       return;
     }
 
-    state.log(null, INFO, "Completed uploading: %s", statusLine.toString());
+    state.log(null, INFO, "Completed uploading: %s", statusCode);
   }
 
   @Contract(pure = true, value = "null,_,_,_,_->true;"
